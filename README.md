@@ -9,9 +9,11 @@ brew tap pbsladek/tap
 brew install ai-mr-comment
 ```
 
-Or install in one command:
+For a noninteractive install, review the formula first and grant trust only to that formula.
 
 ```bash
+brew tap pbsladek/tap
+brew trust --formula pbsladek/tap/ai-mr-comment
 brew install pbsladek/tap/ai-mr-comment
 ```
 

@@ -68,6 +68,7 @@ jobs:
             path = ARGV.fetch(0)
             File.write(path, AiMrCommentRelease.from_env.render(File.read(path)))
           ' "$formula"
+          brew trust --formula pbsladek/tap/ai-mr-comment
           brew style "$formula"
           brew audit --strict --online pbsladek/tap/ai-mr-comment
           brew install --build-from-source pbsladek/tap/ai-mr-comment

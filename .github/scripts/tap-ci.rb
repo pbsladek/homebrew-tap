@@ -29,6 +29,8 @@ ScriptHelpers.run_cmd!(".github/scripts/ruby-lint.rb")
 
 formulae.each do |formula|
   target = "#{tap_name}/#{formula}"
+  ScriptHelpers.run_cmd!("brew", "trust", "--formula", target) if ENV["GITHUB_ACTIONS"] == "true"
+
   puts "brew audit --strict --online #{target}"
   ScriptHelpers.run_cmd!("brew", "audit", "--strict", "--online", target)
 
