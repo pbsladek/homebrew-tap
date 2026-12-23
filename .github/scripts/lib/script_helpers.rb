@@ -25,8 +25,10 @@ module ScriptHelpers
   end
 
   def tool_available?(tool)
-    _out, _err, status = Open3.capture3("command", "-v", tool)
-    status.success?
+    ENV.fetch("PATH", "").split(File::PATH_SEPARATOR).any? do |dir|
+      path = File.join(dir, tool)
+      File.file?(path) && File.executable?(path)
+    end
   end
 
   def ensure_tool!(tool)
