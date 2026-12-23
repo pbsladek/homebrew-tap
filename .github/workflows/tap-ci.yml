@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   validate-formulae:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_FROM_API: 1
@@ -31,4 +31,6 @@ jobs:
         run: make test
 
       - name: Run tap CI checks
-        run: .github/scripts/tap-ci.rb
+        run: |
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          .github/scripts/tap-ci.rb
