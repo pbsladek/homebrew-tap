@@ -1,8 +1,8 @@
 class AiMrComment < Formula
   desc "Generate AI-powered MR/PR comments from git diffs"
   homepage "https://github.com/pbsladek/ai-mr-comment"
-  url "https://github.com/pbsladek/ai-mr-comment/archive/refs/tags/v1.8.0.tar.gz"
-  sha256 "6b95c6b5168f0536273a0c6fe044bb572a5589a2a6ecede48b2b8f7f10038984"
+  url "https://github.com/pbsladek/ai-mr-comment/archive/refs/tags/v1.12.3.tar.gz"
+  sha256 "065f2f97554910b3a91d3ccee89fddec04c92dc575218d37b374e4926fef3f24"
   license "MIT"
 
   depends_on "go" => :build
@@ -11,10 +11,10 @@ class AiMrComment < Formula
     ldflags = %W[
       -s -w
       -X main.Version=#{version}
-      -X main.Commit=e0f524a
-      -X main.CommitFull=e0f524a755dc444af1aa4e241f771674d9099673
+      -X main.Commit=325331f
+      -X main.CommitFull=325331f9b5a02431f5a3ac1cbe0f6c5aa3d9f317
     ]
-    system "go", "build", *std_go_args(ldflags: ldflags.join(" ")), "."
+    system "go", "build", *std_go_args(ldflags: ldflags.join(" ")), "./cmd/ai-mr-comment"
   end
 
   test do
