@@ -1,103 +1,95 @@
 name: Upstream Release Validation
 
 on:
-  repository_dispatch:
-    types:
-      - upstream_release
+  schedule:
+    - cron: "23 * * * *"
   workflow_dispatch:
-    inputs:
-      formula:
-        description: Formula name (without .rb)
-        required: true
-        default: ai-mr-comment
-      version:
-        description: Release tag (for example v0.8.0)
-        required: true
-      url:
-        description: Source tarball URL for that tag
-        required: true
-      sha256:
-        description: Source tarball SHA256
-        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-mr-comment-release
 
 jobs:
-  validate-upstream-release:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
     permissions:
       contents: read
-    runs-on: macos-latest
+      pull-requests: read
     outputs:
-      formula: ${{ steps.validate.outputs.formula }}
-      version: ${{ steps.validate.outputs.version }}
-      src_url: ${{ steps.validate.outputs.src_url }}
-      src_sha256: ${{ steps.validate.outputs.src_sha256 }}
-      formula_file: ${{ steps.validate.outputs.formula_file }}
-      changed: ${{ steps.validate.outputs.changed }}
-      commit: ${{ steps.validate.outputs.commit }}
-      commit_full: ${{ steps.validate.outputs.commit_full }}
+      version: ${{ steps.release.outputs.version }}
+      src_sha256: ${{ steps.release.outputs.src_sha256 }}
+      commit_full: ${{ steps.release.outputs.commit_full }}
+      pending: ${{ steps.pr.outputs.pending }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Verify the latest public release
+        id: release
+        run: .github/scripts/upstream-release-validation.rb
+
+      - name: Check for an existing formula PR
+        id: pr
+        if: steps.release.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.release.outputs.branch }}
+        run: |
+          pending=$(gh pr list --base main --head "$BRANCH" --json number --jq 'length > 0')
+          echo "pending=$pending" >> "$GITHUB_OUTPUT"
+
+  validate:
+    needs: check
+    if: needs.check.outputs.version != '' && needs.check.outputs.pending == 'false'
+    runs-on: macos-latest
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_FROM_API: 1
-      TAP_NAME: pbsladek/tap
-      EVENT_NAME: ${{ github.event_name }}
-      INPUT_FORMULA: ${{ github.event.inputs.formula }}
-      INPUT_VERSION: ${{ github.event.inputs.version }}
-      INPUT_URL: ${{ github.event.inputs.url }}
-      INPUT_SHA256: ${{ github.event.inputs.sha256 }}
-      PAYLOAD_FORMULA: ${{ github.event.client_payload.formula }}
-      PAYLOAD_VERSION: ${{ github.event.client_payload.version }}
-      PAYLOAD_URL: ${{ github.event.client_payload.url }}
-      PAYLOAD_SHA256: ${{ github.event.client_payload.sha256 }}
-      PAYLOAD_COMMIT: ${{ github.event.client_payload.commit }}
-      PAYLOAD_COMMIT_FULL: ${{ github.event.client_payload.commit_full }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
 
-      - name: Validate upstream release
-        id: validate
+      - name: Build and test the proposed formula
         env:
-          RUN_BREW_CHECKS: "true"
-          APPLY_FORMULA_CHANGES: "false"
-        run: .github/scripts/upstream-release-validation.rb
+          VERSION: ${{ needs.check.outputs.version }}
+          SRC_SHA256: ${{ needs.check.outputs.src_sha256 }}
+          COMMIT_FULL: ${{ needs.check.outputs.commit_full }}
+        run: |
+          brew tap --custom-remote pbsladek/tap "$GITHUB_WORKSPACE"
+          formula="$(brew --repo pbsladek/tap)/Formula/ai-mr-comment.rb"
+          ruby -r ./.github/scripts/lib/ai_mr_comment_release -e '
+            path = ARGV.fetch(0)
+            File.write(path, AiMrCommentRelease.from_env.render(File.read(path)))
+          ' "$formula"
+          brew style "$formula"
+          brew audit --strict --online pbsladek/tap/ai-mr-comment
+          brew install --build-from-source pbsladek/tap/ai-mr-comment
+          brew test pbsladek/tap/ai-mr-comment
 
   open-formula-pr:
-    needs: validate-upstream-release
-    if: ${{ needs.validate-upstream-release.outputs.changed == 'true' }}
+    needs: [check, validate]
+    runs-on: ubuntu-latest
     permissions:
       contents: write
       pull-requests: write
-    runs-on: macos-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          persist-credentials: true
-          token: ${{ secrets.HOMEBREW_TAP_PR_TOKEN != '' && secrets.HOMEBREW_TAP_PR_TOKEN || github.token }}
+          token: ${{ secrets.HOMEBREW_TAP_PR_TOKEN || github.token }}
 
-      - name: Open or update formula bump PR
+      - name: Open formula bump PR
         env:
-          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_PR_TOKEN != '' && secrets.HOMEBREW_TAP_PR_TOKEN || secrets.GITHUB_TOKEN }}
-          FORMULA: ${{ needs.validate-upstream-release.outputs.formula }}
-          VERSION: ${{ needs.validate-upstream-release.outputs.version }}
-          SRC_URL: ${{ needs.validate-upstream-release.outputs.src_url }}
-          SRC_SHA256: ${{ needs.validate-upstream-release.outputs.src_sha256 }}
-          FORMULA_FILE: ${{ needs.validate-upstream-release.outputs.formula_file }}
-          COMMIT: ${{ needs.validate-upstream-release.outputs.commit }}
-          COMMIT_FULL: ${{ needs.validate-upstream-release.outputs.commit_full }}
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_PR_TOKEN || github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+          SRC_SHA256: ${{ needs.check.outputs.src_sha256 }}
+          COMMIT_FULL: ${{ needs.check.outputs.commit_full }}
           BASE_BRANCH: ${{ github.event.repository.default_branch }}
-          ASSIGNEE: pbsladek
         run: .github/scripts/open-upstream-release-pr.rb
-
-  no-formula-change:
-    needs: validate-upstream-release
-    if: ${{ needs.validate-upstream-release.outputs.changed != 'true' }}
-    permissions:
-      contents: read
-    runs-on: macos-latest
-    steps:
-      - name: No formula change required
-        run: echo "Formula already up to date; no PR created."

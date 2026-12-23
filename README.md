@@ -37,7 +37,7 @@ Each tool should have a dedicated file in `Formula/` named `<formula>.rb`.
 This tap includes GitHub Actions workflows for:
 
 - push/PR checks on this repo: Ruby style/lint, audit, and build-from-source install
-- upstream release validation: triggered from another repo via `repository_dispatch`
+- hourly checks for new, finalized releases of `pbsladek/ai-mr-comment`
 
 Workflow logic is implemented in repo scripts:
 
@@ -47,7 +47,7 @@ Workflow logic is implemented in repo scripts:
 - `.github/scripts/ruby-fmt.rb`
 - `.github/scripts/open-upstream-release-pr.rb`
 
-The upstream release validation script currently allows dispatch validation only for `ai-mr-comment` and its GitHub source tarball URL pattern.
+The update workflow accepts stable versions newer than the formula. It reads public GitHub data without a cross-repository token.
 
 Ruby checks:
 
@@ -60,27 +60,13 @@ Unified local checks:
 - `make lint` for Bash + Ruby lint and format checks
 - `make fmt` to apply Bash + Ruby formatting
 
-### Trigger release validation from another repo
+### Update ai-mr-comment
 
-From your release workflow in `pbsladek/ai-mr-comment`, send a dispatch event:
+**Upstream Release Validation** checks the latest public GitHub release hourly. To check immediately, run the workflow on `main` from the Actions tab.
 
-```yaml
-- name: Validate Homebrew tap release payload
-  env:
-    GH_TOKEN: ${{ secrets.HOMEBREW_TAP_DISPATCH_TOKEN }}
-  run: |
-    gh api repos/pbsladek/homebrew-tap/dispatches \
-      -f event_type=upstream_release \
-      -f client_payload[formula]=ai-mr-comment \
-      -f client_payload[version]=${{ github.ref_name }} \
-      -f client_payload[url]=https://github.com/pbsladek/ai-mr-comment/archive/refs/tags/${{ github.ref_name }}.tar.gz \
-      -f client_payload[sha256]=${{ needs.build.outputs.source_sha256 }}
-```
+The check waits for the signed manifest and its signature bundle. Cosign verifies the identity of the upstream release workflow on `main`. The tap checks that the recorded workflow run succeeded, that the tag points to the signed commit, and that the source archive matches the signed SHA-256. A missing manifest, a failed run, or an existing update PR prevents a new PR.
 
-`HOMEBREW_TAP_DISPATCH_TOKEN` should be a fine-grained PAT with access to trigger Actions in this repo.
-
-If PR creation is blocked for `GITHUB_TOKEN`, add `HOMEBREW_TAP_PR_TOKEN` (fine-grained PAT with contents + pull requests write access) or enable:
-Settings -> Actions -> General -> Workflow permissions -> "Allow GitHub Actions to create and approve pull requests".
+The macOS job audits, builds, and tests the proposed formula before the separate write job opens a PR. Review and merge that PR to publish the update. The write job uses the tap's existing `HOMEBREW_TAP_PR_TOKEN` when present. Otherwise it uses this repository's `GITHUB_TOKEN`, which requires GitHub Actions to be allowed to create pull requests.
 
 ## Add Another Project Later
 
