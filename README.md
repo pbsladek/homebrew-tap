@@ -66,7 +66,7 @@ Unified local checks:
 
 The check waits for the signed manifest and its signature bundle. Cosign verifies the identity of the upstream release workflow on `main`. The tap checks that the recorded workflow run succeeded, that the tag points to the signed commit, and that the source archive matches the signed SHA-256. A missing manifest, a failed run, or an existing update PR prevents a new PR.
 
-The macOS job audits, builds, and tests the proposed formula before the separate write job opens a PR. Review and merge that PR to publish the update. The write job uses the tap's existing `HOMEBREW_TAP_PR_TOKEN` when present. Otherwise it uses this repository's `GITHUB_TOKEN`, which requires GitHub Actions to be allowed to create pull requests.
+The macOS job audits, builds, and tests the proposed formula before the separate write job opens a PR. Review and merge that PR to publish the update. The write job uses the tap's built-in `GITHUB_TOKEN`. Keep **Allow GitHub Actions to create and approve pull requests** enabled in the tap's Actions settings. The workflow only opens PRs.
 
 ## Add Another Project Later
 

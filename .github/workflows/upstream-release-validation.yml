@@ -83,11 +83,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          token: ${{ secrets.HOMEBREW_TAP_PR_TOKEN || github.token }}
 
       - name: Open formula bump PR
         env:
-          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_PR_TOKEN || github.token }}
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.check.outputs.version }}
           SRC_SHA256: ${{ needs.check.outputs.src_sha256 }}
           COMMIT_FULL: ${{ needs.check.outputs.commit_full }}

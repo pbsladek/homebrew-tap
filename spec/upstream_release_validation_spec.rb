@@ -102,3 +102,18 @@ RSpec.describe UpstreamRelease do
     expect { described_class.latest(formula) }.to raise_error(/Source checksum mismatch/)
   end
 end
+
+RSpec.describe "Upstream release workflow" do
+  it "uses only repository credentials and reserves writes for the validated PR" do
+    require "yaml"
+
+    workflow = File.read(".github/workflows/upstream-release-validation.yml")
+    expect(workflow).not_to include("secrets.", "repository_dispatch")
+    config = YAML.safe_load(workflow)
+    expect(config.fetch("permissions")).to eq("contents" => "read")
+    jobs = config.fetch("jobs")
+    writers = jobs.select { |_, job| job.fetch("permissions", {}).value?("write") }
+    expect(writers.keys).to eq(["open-formula-pr"])
+    expect(writers.fetch("open-formula-pr").fetch("needs")).to contain_exactly("check", "validate")
+  end
+end
